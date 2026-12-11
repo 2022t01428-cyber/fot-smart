@@ -330,12 +330,15 @@ export function requireRole(minRole: 'STAFF' | 'MANAGER' | 'SUPER_ADMIN') {
 
 export function verifyCronSecret(req: Request, res: Response, next: NextFunction) {
   const configured = process.env.CRON_SECRET?.trim();
-  const header = (req.headers['x-cron-secret'] as string) || req.headers.authorization?.replace('Bearer ', '');
+  const customHeader = typeof req.headers['x-cron-secret'] === 'string' ? req.headers['x-cron-secret'].trim() : '';
+  const authHeader = typeof req.headers.authorization === 'string' ? req.headers.authorization.trim() : '';
+  const bearerToken = /^Bearer\s+(.+)$/i.test(authHeader) ? authHeader.replace(/^Bearer\s+/i, '').trim() : '';
+  const provided = customHeader || bearerToken;
   if (!configured) {
     res.status(503).json({ error: 'CRON_SECRET is not configured on this server.' });
     return;
   }
-  if (!header || header !== configured) {
+  if (!provided || provided !== configured) {
     res.status(401).json({ error: 'Invalid cron authorization.' });
     return;
   }

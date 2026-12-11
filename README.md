@@ -59,10 +59,10 @@ Copy `.env.example` to `.env` for local runs:
 ---
 
 ## 5. Automated Cron Jobs
-Configure your scheduler (e.g., Cloud Scheduler or `vercel.json`) to invoke these idempotent routes with `Authorization: Bearer $CRON_SECRET`:
-- `POST /api/cron/preparation-snapshots` (every 5 minutes): locks cutoff preparation snapshots when a meal's pre-order window closes.
-- `POST /api/cron/process-no-shows` (every 10 minutes): marks expired uncollected `CONFIRMED`/`PREPARING`/`READY` orders as `NO_SHOW`, logs food-waste visibility, and issues strikes (default: 3 strikes in 30 days triggers a 7-day ordering pause).
-- `POST /api/cron/daily-maintenance` (nightly after midnight Asia/Colombo): rebuilds `dailyStats` separating ordered value from collected & paid value and cleans up expired idempotency keys.
+`vercel.json` is configured for Vercel **Hobby** compatibility with a single daily cron (`35 18 * * *` -> 00:05 Asia/Colombo on `/api/cron/nightly`). For 5-minute preparation snapshots and no-show processing, either enable `.github/workflows/canteen-cron.yml` (set GitHub repository variable/secret `APP_URL` and secret `CRON_SECRET`) or configure an external scheduler (e.g., Cloud Scheduler) to invoke these idempotent `GET`/`POST` routes with `Authorization: Bearer $CRON_SECRET`:
+- `/api/cron/snapshots` (alias `/api/cron/preparation-snapshots`, every 5 minutes): locks cutoff preparation snapshots when a meal's pre-order window closes.
+- `/api/cron/no-shows` (alias `/api/cron/process-no-shows`, every 5–10 minutes): marks expired uncollected `CONFIRMED`/`PREPARING`/`READY` orders as `NO_SHOW`, logs food-waste visibility, and issues strikes (default: 3 strikes in 30 days triggers a 7-day ordering pause).
+- `/api/cron/nightly` (alias `/api/cron/daily-maintenance`, nightly at `35 18 * * *` UTC / 00:05 Asia/Colombo): rebuilds `dailyStats` separating ordered value from collected & paid value and cleans up expired idempotency keys.
 
 ---
 
