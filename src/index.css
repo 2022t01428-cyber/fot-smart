@@ -1,0 +1,66 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg-canvas: #FFFDF7;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #F4F1EA;
+  --text-primary: #17212B;
+  --text-muted: #52606D;
+  --brand-primary: #166534;
+  --brand-fresh: #22C55E;
+  --brand-warm: #F97316;
+  --border-hairline: rgba(23, 33, 43, 0.1);
+}
+
+.dark {
+  --bg-canvas: #0B1117;
+  --bg-surface: #131B24;
+  --bg-subtle: #1B2633;
+  --text-primary: #F1F5F9;
+  --text-muted: #94A3B8;
+  --brand-primary: #22C55E;
+  --brand-fresh: #4ADE80;
+  --brand-warm: #FB923C;
+  --border-hairline: rgba(241, 245, 249, 0.12);
+}
+
+@layer base {
+  html {
+    font-family: 'DM Sans', system-ui, -apple-system, sans-serif;
+    scroll-behavior: smooth;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  }
+
+  .font-mono-tabular {
+    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+  .print-sheet {
+    box-shadow: none !important;
+    border: none !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+}

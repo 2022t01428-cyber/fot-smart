@@ -1,0 +1,6 @@
+{
+  "name": "FoT Smart Canteen",
+  "description": "Meal pre-ordering PWA, slotted pickup counter, kitchen board, and preparation & waste analytics for the Faculty of Technology, University of Colombo.",
+  "requestFramePermissions": ["camera"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

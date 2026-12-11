@@ -1,0 +1,271 @@
+FoT Smart Canteen – Master Build Prompt v2
+Prepared by K.N.S. Kulathunga · Faculty of Technology, University of Colombo · December 2026
+How to use this prompt
+Paste everything from Section 1 onward into your AI coding agent (Claude Code, Cursor, etc.). Before you paste, fill in every item marked [CONFIRM] in Section 21. Give the agent one phase at a time (Section 18) and check the acceptance list before moving on.
+1. Role and goal
+Act as a senior full-stack engineer experienced with Next.js (App Router), TypeScript, Firebase and secure production web apps.
+Build a working, deployable web application called FoT Smart Canteen for the canteen of the Faculty of Technology (FoT), University of Colombo, Sri Lanka. Students pre-order Breakfast, Lunch and Dinner before a cutoff, choose dine-in or takeaway and a pickup time slot, and collect with a short order code or QR. Canteen staff see exactly what to cook, run a fast collection counter, and record leftovers and waste.
+This is a real pilot for one canteen, not a demo. Favour simple, reliable, fast-to-use workflows over feature count. Build an MVP that the canteen can use on day one, designed so that more faculties and canteens can be added later by configuration, not by rewriting code.
+2. Real-world context the design must respect
+• One canteen, one faculty at launch. Only FoT students can sign up at first. Every record still carries canteenId and facultyId so expansion later is a settings change.
+• The canteen is likely run by a contracted operator, while the faculty oversees it. So the people running the counter and kitchen are not the same people who own the system. Roles must reflect this (Section 5).
+• Rush happens at lecture breaks. Most orders are collected in short peaks. Pickup time slots with capacity are needed to spread collection and stop a new queue forming at the counter.
+• Payment is pay-at-counter for now (cash, or LankaQR scanned at the counter and marked manually). With no prepayment, no-shows are the main risk to food waste, so the system needs a fair no-show policy.
+• Prices may be fixed by a canteen committee, so every price change must be audited with who changed it and when.
+• Students mostly use phones on mobile data. Pages must be light, fast and work well on small screens and weak connections. Make the student side an installable PWA.
+• Staff use a shared tablet or laptop at the counter. Counter and kitchen screens need big buttons, large text, and as few taps as possible.
+• Privacy: follow data minimisation in line with Sri Lanka's Personal Data Protection Act No. 9 of 2022. Collect only what is needed and never show student personal data publicly.
+3. Out of scope for the MVP
+Do not build these now. Keep the architecture ready for them.
+• Native Android or iOS apps (the PWA is enough).
+• Online payment gateway integration.
+• Delivery to lecture halls or hostels.
+• Multiple canteens in the UI.
+• Staff/lecturer ordering (model it as a future user type).
+• AI recommendations, loyalty points, coupons.
+4. Tech stack (fixed decisions)
+• Next.js (App Router) + React + TypeScript, single project, deployed on Vercel (or Firebase App Hosting).
+• Tailwind CSS, shadcn/ui, Lucide icons, React Hook Form + Zod, Recharts, Sonner toasts.
+• Firebase Authentication, Cloud Firestore, Firebase Admin SDK (server only), Firestore and Storage security rules, App Check.
+• Server logic in Route Handlers under /api. Do not duplicate the same operation in both Server Actions and Route Handlers. Pick one pattern per operation and keep business logic in src/server/services/.
+• Auth session: Firebase session cookies (httpOnly, secure, SameSite=Lax), created by POST /api/auth/session from a fresh ID token. Middleware does a fast cookie presence check for redirects; every server layout and API handler verifies the session and role properly.
+• Scheduled jobs: Vercel Cron calling protected routes (/api/cron/*, checked with a CRON_SECRET).
+• Money stored as integer cents (priceMinor, LKR). Time stored as UTC timestamps, displayed in Asia/Colombo.
+• Use stable, mutually compatible package versions. Keep all secrets in environment variables; ship a .env.example.
+5. Roles and permissions
+Use Firebase custom claims for roles, set only by trusted server code or a CLI script.
+Role
+Who
+Can do
+STUDENT
+FoT students
+Order, track, cancel (within policy), review, manage own profile
+STAFF
+Counter and kitchen workers
+Counter mode, kitchen board, update order status, mark paid and collected
+MANAGER
+Canteen operator / manager
+Everything STAFF can, plus foods, menus, schedules, prices, students, reviews, waste, reports
+SUPER_ADMIN
+Faculty system owner
+Everything, plus staff accounts, roles, faculty/department config, system settings, audit log
+• STAFF, MANAGER and SUPER_ADMIN are "admin-side" roles and use /admin.
+• A Firebase email/password account with no admin-side claim gets Access Denied, even if it can sign in.
+• Provide scripts/set-role.ts (Admin SDK) to assign or revoke roles by email, and document it in the README. The first SUPER_ADMIN is created this way.
+• SUPER_ADMIN can invite staff from /admin/staff (server creates the Auth user, sets the claim, and sends a password-reset link). No public admin registration anywhere.
+6. Authentication and onboarding
+6.1 Students (Google only)
+1.  "Continue with University Google Account" button. Pass the hd: "stu.cmb.ac.lk" hint and prompt: "select_account", but treat these as UX hints only.
+2.  On the server, verify the ID token and require: email_verified === true, sign-in provider google.com, and email ending exactly with @stu.cmb.ac.lk (reject look-alikes such as x@stu.cmb.ac.lk.evil.com).
+3.  Otherwise: sign out immediately and show: "Access restricted. Please sign in with your University of Colombo student email (@stu.cmb.ac.lk)."
+4.  First login → /onboarding. Fields: full name (prefilled, editable), email (read-only), index number, department (from FoT's active departments), contact number (Sri Lankan mobile format), photo (use Google photo by default; upload optional).
+5.  Index number check: validate against a configurable regex per faculty, stored in settings (FoT default [CONFIRM], for example a pattern like ^\d{4}T\d{5}$). Normalise (trim, uppercase) and reserve it atomically in an indexReservations/{normalizedIndex} document inside a transaction so duplicates are impossible.
+6.  Approval mode (setting): AUTO (default) approves instantly when the domain and FoT index pattern pass; MANUAL puts the account in PENDING for a manager. Real-world reason: the Google domain already proves the person is a student, and manual approval of hundreds of accounts slows launch. Keep manual approval available.
+7.  Account states: PENDING, APPROVED, REJECTED (with reason, student can correct and resubmit), SUSPENDED (with reason and optional end date). Students can never change their own status, role, email, index number, faculty or department; academic changes go through a request that a manager approves.
+6.2 Admin side
+• Login at /admin/login with email and password, show/hide password, validation, loading state, and generic error messages (do not reveal whether an email exists).
+• Rate-limit login attempts. Log admin sign-ins in the audit log.
+7. Student portal
+Routes (mobile-first):
+• / public landing page with today's menu preview, how it works, meal times, and "Order your meal" button. Browsing is public; ordering needs an approved account.
+• /login, /onboarding, /pending
+• /home dashboard: greeting, Breakfast/Lunch/Dinner cards showing status (Orders open, Closing soon, Closed, Not available), cutoff time, live countdown, and "View menu". Shows the student's active order at the top with its order code.
+• /menu?date=&meal= menu for a date and meal: search, filters (food category, vegetarian, price), sort (price, rating, popularity), sold-out badges, remaining quantity when low.
+• /menu/[menuItemId] food details: image, description, ingredients, allergens, veg/non-veg, portion options (name, amount + unit, price), quantity, rating and reviews.
+• /cart cart persisted in localStorage. One cart holds items for one date and one meal only; adding an item from another meal asks to start a new cart. The cart is not a reservation.
+• /checkout order summary, dining method (DINE_IN / TAKEAWAY), pickup slot picker (only slots with capacity left), optional note (marked as "not guaranteed"), payment shown as "Pay at counter". Before submit, re-validate prices, availability, stock, cutoff and slot on the server and clearly tell the student what changed.
+• /orders history with filters by status and date; /orders/[id] live tracking timeline, large order code, QR code, pickup slot, cancel button when allowed.
+• /notifications in-app notifications with unread count and mark-all-read.
+• /profile view details, update contact number and photo, see no-show strikes if any.
+• /reviews the student's reviews.
+8. Ordering rules (core business logic)
+Implement all of this on the server inside Firestore transactions. Never trust client prices, totals, times or quantities.
+8.1 Meal windows
+• Recurring default schedule per meal (weekday-based), plus date overrides (holidays, exam days, special events). Each has: ordering opens at, ordering closes at (can be the previous day), collection start and end, cancellation deadline, enabled flag.
+• If a schedule is missing or disabled, ordering is closed.
+• "Closing soon" threshold is configurable (default 30 minutes).
+• Server time only. Orders after cutoff are rejected even if the browser clock is changed.
+• Changing a schedule never cancels existing orders and is written to the audit log.
+8.2 Limits and capacity
+• Per menu item: optional maxQuantity (total portions available); reservedQuantity updated in the order transaction. Show "Sold out" when reached.
+• Per student: max quantity per item per order (default 5) and one active order per meal per day by default (configurable).
+• Pickup slots: configurable slot length (default 15 minutes) and capacity per slot (orders per slot). Slots are generated from the collection window.
+8.3 Order states
+Status
+Meaning
+PLACED
+Created, waiting for confirmation (only when manual acceptance is on)
+CONFIRMED
+Accepted by the canteen; counts as committed demand
+PREPARING
+Kitchen has started
+READY
+Ready at the counter
+COLLECTED
+Handed over to the student (final)
+CANCELLED
+Cancelled by student or staff, with reason (final)
+NO_SHOW
+Not collected by the end of the collection window plus grace time (final)
+• Acceptance mode (setting): AUTO (default) puts valid orders straight into CONFIRMED; MANUAL uses PLACED and a manager approves. Real-world reason: approving every order by hand during the rush adds work and delay.
+• Enforce an explicit transition table in one place (orderTransitions.ts) and use it everywhere, including bulk actions and the Kanban drag-and-drop.
+• Students can cancel PLACED or CONFIRMED orders before the cancellation deadline. After that, only staff can cancel, with a mandatory reason.
+• Cancelling releases reserved quantity exactly once (guard with a flag inside the transaction).
+• Final states cannot be edited. Corrections go through a SUPER_ADMIN correction action that writes an audit entry.
+• Every change writes orders/{id}/statusHistory (from, to, by, reason, server timestamp) and sends the student a notification.
+8.4 No-show policy
+• A cron job after each collection window marks uncollected CONFIRMED/PREPARING/READY orders as NO_SHOW and adds a strike to the student.
+• Configurable rule (default: 3 strikes in 30 days → ordering paused for 7 days). Students see their strikes on the profile page. Managers can remove a strike with a reason.
+• The policy text appears at checkout so it is fair and transparent.
+8.5 Order identity and idempotency
+• Full reference: SC-YYYYMMDD-B-047 and a short pickup code per meal per day: B-047, L-112, D-009, generated from a per-day per-meal counter in a transaction. The short code is what staff call out and what the display screen shows.
+• Checkout sends an idempotency key (UUID created when the checkout page loads). The server stores it in idempotencyKeys/{key} and returns the same order on retries, double clicks or refreshes.
+• QR code contains only a random, signed collection token (no names, emails or index numbers). Token is validated on the server and can be used once.
+8.6 Payment
+• paymentMethod: PAY_AT_COUNTER now; keep the type open for ONLINE later.
+• At collection, staff mark paymentStatus = PAID with method CASH or LANKAQR. Reports show ordered value and collected and paid value separately; never call ordered value "revenue".
+9. Admin portal at /admin
+Responsive SaaS-style layout with a collapsible sidebar. Sidebar items are filtered by role.
+Route
+Role
+Purpose
+/admin
+STAFF+
+Today at a glance: orders per meal and status, items left, pickup slot load, alerts (pending orders, sold-out items, closing soon)
+/admin/counter
+STAFF+
+Collection mode for a tablet: scan QR with the camera or type a pickup code/index number, see the order, mark Paid + Collected in one tap. Shows next slots' orders.
+/admin/kitchen
+STAFF+
+Kitchen board: live totals per food and portion for the current meal, plus order cards by status with one-tap status changes and bulk "mark slot as ready"
+/admin/orders
+STAFF+
+Searchable table and Kanban (PLACED, CONFIRMED, PREPARING, READY, COLLECTED) with filters for date, meal, slot, status, dining method, food, department. Bulk actions validated per order on the server.
+/admin/menu
+MANAGER+
+Daily menu builder: calendar, pick date and meal, add foods, enable portions, set quantity limits and price overrides, publish/unpublish, copy from a previous day or a whole week
+/admin/foods
+MANAGER+
+Food CRUD with portion variants (name, amount, unit: g, ml, piece, serving; price; active). Archive instead of delete when orders reference the food.
+/admin/categories
+MANAGER+
+Food categories CRUD
+/admin/schedules
+MANAGER+
+Breakfast, Lunch, Dinner cards: current window, status, orders so far, enable/disable, edit recurring schedule and date overrides, slot length and capacity
+/admin/preparation
+MANAGER+
+Preparation planning (Section 10)
+/admin/waste
+MANAGER+
+End-of-meal waste entry and reports (Section 11)
+/admin/students
+MANAGER+
+Student list, approvals (if manual), suspend/reactivate, strikes, order history, frequently ordered foods
+/admin/reviews
+MANAGER+
+Reviews: filter, respond, hide with reason; flag recurring quality issues
+/admin/reports
+MANAGER+
+Reports with date range, charts, CSV export, print view
+/admin/staff
+SUPER_ADMIN
+Invite staff, change roles, disable accounts
+/admin/settings
+SUPER_ADMIN
+Approval mode, acceptance mode, limits, no-show policy, faculties, departments, index patterns, announcement banner, display-screen token
+/admin/audit
+SUPER_ADMIN
+Searchable audit log
+Also build a public queue display at /display/[token] for a TV or monitor at the canteen: large "Now preparing" and "Ready for collection" lists showing pickup codes only, updating in real time, no personal data. The token is set in settings and can be rotated.
+10. Preparation planning
+• Filters: date, meal, food category, food, dining method, status.
+• Demand types shown separately: provisional (PLACED), committed (CONFIRMED, PREPARING, READY, COLLECTED, NO_SHOW), and cancelled (excluded). Totals must not drop when orders move forward through statuses.
+• For each food and portion: number of portions, dine-in vs takeaway split, and measured totals.
+    ◦ Weight: sum of (portion grams × quantity), shown in g and kg.
+    ◦ Volume: sum of (portion ml × quantity), shown in ml and L.
+    ◦ Pieces and servings: sum of quantities.
+    ◦ Never add different units together.
+• Takeaway packaging estimate (number of boxes/cups by food).
+• At cutoff, a cron job saves a preparation snapshot. If orders change later, show the difference against the snapshot.
+• Printable A4 preparation sheet and CSV export.
+11. Food waste and sustainability
+A simple end-of-meal form per food (prefilled with committed quantity): prepared quantity, collected quantity (prefilled from orders), leftover quantity, discarded quantity, unit, reason (overproduction, no-shows, quality, other), notes.
+• Leftover % = leftover ÷ prepared × 100; Waste % = discarded ÷ prepared × 100; only when prepared > 0 and units match.
+• Do not assume uncollected orders or leftovers are discarded; use what staff record.
+• Reports: daily and weekly trends, by meal, by food, highest-waste foods, waste vs no-shows.
+12. Reviews
+• Only students with a COLLECTED order containing the food can review it, one review per order item.
+• 1–5 stars and an optional comment; edit or delete own review.
+• Public reviews show display name (first name + initial) only.
+• Managers can respond or hide with a reason, but never edit a student's text or rating.
+• Maintain averageRating and reviewCount on the food in the same transaction as the review write.
+13. Notifications
+• In-app notifications in Firestore for: account status changes, order status changes, cancellations with reason, no-show strikes, new menu published, announcements.
+• Phase 7 (optional): web push with Firebase Cloud Messaging for "Your order is ready", with user opt-in.
+14. Firestore data model
+Use Auth UID as the ID for users. All timestamps are server timestamps.
+• users/{uid}: fullName, displayName, email, role, indexNumber, normalizedIndex, facultyId, departmentId, contactNumber, photoURL, status, statusReason, suspendedUntil, noShowStrikes (array of {orderId, at, cleared}), createdAt, updatedAt, approvedAt, approvedBy
+• indexReservations/{normalizedIndex}: uid, createdAt (server-only)
+• faculties/{id}, departments/{id} (with facultyId, isActive, indexPattern on faculty)
+• canteens/{id}: name, facultyIds, isActive (one record now)
+• foodCategories/{id}
+• foods/{id}: canteenId, name, description, categoryId, imageURL, ingredients, allergens, dietaryType, variants[{variantId, name, unit, amount, priceMinor, isActive}], averageRating, reviewCount, isAvailable, isArchived, timestamps, createdBy
+• menus/{date_meal}: canteenId, date (YYYY-MM-DD, Colombo), meal, isPublished; subcollection items/{id}: foodId, enabledVariantIds, priceOverrides, maxQuantity, reservedQuantity, isAvailable
+• schedules/{id}: canteenId, meal, type (DEFAULT or OVERRIDE), weekdays or date, opensAt, closesAt, collectionStart, collectionEnd, cancelDeadline, slotMinutes, slotCapacity, isEnabled, updatedBy
+• orders/{id}: reference, pickupCode, canteenId, studentId, facultyId, departmentId, date, meal, pickupSlotStart, diningMethod, items[] (immutable snapshot: foodId, menuItemId, foodName, categoryId, variantId, variantName, unit, amount, quantity, unitPriceMinor, subtotalMinor, measuredTotal), totalItems, totalMinor, currency, status, paymentMethod, paymentStatus, paidMethod, note, cancelReason, inventoryReleased, timestamps per status; subcollection statusHistory
+• slotCounters/{date_meal_slot}, orderCounters/{date_meal}, idempotencyKeys/{key}, collectionTokens/{token} (server-only)
+• reviews/{id}, notifications/{id}, preparationSnapshots/{id}, wasteRecords/{id}, dailyStats/{date} (server-maintained aggregates for the dashboard), settings/global, auditLogs/{id}
+Provide firestore.indexes.json for every compound query used.
+15. Security
+• Firestore rules: students read their own user doc, orders and notifications; read published menus, active foods and visible reviews. Students cannot write orders, statuses, prices, menus, schedules, roles or other users' data directly; all such writes go through the API. Server-only collections deny all client access.
+• Remember the Admin SDK bypasses rules: every API handler checks session, role, account status and input (Zod) itself. Put these checks in shared helpers (requireStudent(), requireRole('MANAGER')).
+• CSRF protection for cookie-authenticated POST/PATCH/DELETE (check Origin header plus a CSRF token).
+• Rate limiting on login, session creation, checkout, cancellation and reviews.
+• Storage rules: images only (JPEG, PNG, WebP), size limits (student photo 2 MB, food image 5 MB), students write only their own photo path, only MANAGER+ writes food images.
+• App Check on the client where supported.
+• Audit log for every admin-side write: actor, action, target, before, after, reason, time.
+• Never commit service account keys. .gitignore must cover env files.
+16. UI and UX
+• Palette: primary green #166534, fresh green #22C55E, warm orange #F97316, cream background #FFFDF7, dark text #17212B, white. Support dark mode.
+• Student side feels like a modern food-ordering app: large food photos, quick add-to-cart, sticky cart bar on mobile, clear countdowns, big order code after checkout.
+• Admin side feels like a clean SaaS dashboard; counter and kitchen screens use extra-large touch targets.
+• Skeleton loaders, empty states, clear errors, confirmation dialogs for destructive actions, toasts.
+• Accessible: keyboard navigation, labels, colour contrast, status not shown by colour alone.
+• English first, with all UI strings kept in one place so Sinhala and Tamil can be added later.
+• Use real data only. Seed scripts may create sample foods for development, clearly marked and never used as fallback in production.
+17. Scheduled jobs (Vercel Cron)
+• Every 5 minutes: take preparation snapshots for meals whose cutoff just passed.
+• Every 10 minutes: mark NO_SHOW orders whose collection window plus grace (default 30 minutes) has ended; add strikes; apply pauses.
+• Nightly: rebuild dailyStats and clean expired idempotency keys and tokens.
+Each job must be idempotent and safe to run twice.
+18. Build phases and acceptance checks
+Complete one phase at a time. After each phase, run lint, type-check and tests, fix errors, and list what was built and what still needs real Firebase setup.
+Phase 0 – Setup. Next.js project, Tailwind, shadcn/ui, Firebase client and admin modules, emulator config, env example, folder structure, CI lint/type-check. Done when the app runs locally against the Firebase Emulator Suite.
+Phase 1 – Auth and roles. Student Google sign-in with server domain checks, onboarding with index reservation, approval modes, session cookies, /admin/login, custom claims, set-role script, route protection. Done when: a Gmail account is rejected; a valid student reaches /home; a non-claimed email/password user gets Access Denied at /admin; a student cannot open /admin.
+Phase 2 – Catalogue and schedules. Foods with variants, categories, image upload, daily menu builder with copy, schedules with overrides and slots. Done when a manager can publish tomorrow's lunch and students can browse it.
+Phase 3 – Ordering. Cart, checkout with slot, server pricing, limits, idempotency, pickup code, QR, cancellation. Done when: an order after cutoff is rejected; a tampered price is ignored; double submit creates one order; sold-out and full slots block checkout; cancelled stock is released once.
+Phase 4 – Operations. Kitchen board, counter mode with QR scan, order table and Kanban, status transitions, live tracking, notifications, queue display, no-show cron. Done when a full flow from order to collected works in real time across two browsers.
+Phase 5 – Planning and waste. Preparation planning, snapshots and diffs, print and CSV, waste entry and reports, dashboard stats from dailyStats.
+Phase 6 – Feedback and reports. Reviews with moderation, student management, all reports with export.
+Phase 7 – Pilot hardening. Security review of rules and handlers, rate limits, performance on mobile, PWA install, optional web push, README and deployment guide, a short staff user guide.
+19. Testing
+Use Vitest for unit tests (pricing, transitions, unit totals, slot capacity, no-show rules), the Firebase Emulator Suite for rules and API integration tests, and Playwright for main end-to-end flows. Key cases: wrong domain, unverified email, duplicate index, each account status, staff vs manager permissions, late order, price tampering, concurrent orders on the last portion, double submit, invalid transitions, cancel twice, no-show job run twice, review without purchase, mixed units in totals.
+Never say tests pass unless they were actually run and passed.
+20. Rules for the coding agent
+1.  Build a working app, not a prototype. One Next.js project; no React Native or Expo.
+2.  Work phase by phase. Do not start the next phase until the current one builds and its checks pass.
+3.  Keep business rules on the server and in one place each (pricing, transitions, schedule checks, limits).
+4.  Do not hardcode prices, foods, menus, times, students or statistics.
+5.  Do not remove working features when changing code. Inspect the existing repository before editing.
+6.  Ask me when a requirement is unclear or conflicts with another, instead of guessing. List assumptions at the end of each phase.
+7.  Clearly list anything that needs my action in the Firebase console, Google Cloud, or Vercel. Do not claim to have deployed or configured external services.
+8.  Write a README covering: overview, stack, local setup with emulators, Firebase project setup, Google sign-in setup, creating the first SUPER_ADMIN, deploying rules and indexes, Storage setup, environment variables, cron setup, commands for dev, test and build, and production deployment.
+21. Confirm before building
+• [CONFIRM] FoT index number format (regex) and whether every FoT index contains the faculty letter.
+• [CONFIRM] FoT department names to seed (entered by the SUPER_ADMIN, not invented by the agent).
+• [CONFIRM] Default meal times: ordering cutoff and collection window for Breakfast, Lunch and Dinner, and whether the canteen serves dinner.
+• [CONFIRM] Who will hold SUPER_ADMIN, MANAGER and STAFF accounts (faculty vs canteen operator).
+• [CONFIRM] Default slot length and capacity, per-student limits, and the no-show strike rule.
+• [CONFIRM] Firebase plan: some features (for example Storage buckets on new projects and scheduled functions) may require the Blaze pay-as-you-go plan; if staying free, use Google profile photos and keep food images small.
+• [CONFIRM] Hosting: Vercel or Firebase App Hosting, and the domain name.

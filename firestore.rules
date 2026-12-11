@@ -1,0 +1,230 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() > 0 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+
+    function hasClaimRole(roles) {
+      return isSignedIn()
+        && request.auth.token.role in roles
+        && (
+          !exists(/databases/$(database)/documents/users/$(request.auth.uid))
+          || get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('isDisabled', false) != true
+        );
+    }
+
+    function hasUserDocRole(roles) {
+      return request.auth != null
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role in roles
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'APPROVED'
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('isDisabled', false) != true;
+    }
+
+    function isStaffPlus() {
+      return hasClaimRole(['STAFF', 'MANAGER', 'SUPER_ADMIN'])
+        || hasUserDocRole(['STAFF', 'MANAGER', 'SUPER_ADMIN']);
+    }
+
+    function isManagerPlus() {
+      return hasClaimRole(['MANAGER', 'SUPER_ADMIN'])
+        || hasUserDocRole(['MANAGER', 'SUPER_ADMIN']);
+    }
+
+    function isSuperAdmin() {
+      return hasClaimRole(['SUPER_ADMIN'])
+        || hasUserDocRole(['SUPER_ADMIN']);
+    }
+
+    function isValidUserSelfUpdate() {
+      return incoming().uid == existing().uid
+        && incoming().email == existing().email
+        && incoming().role == existing().role
+        && incoming().status == existing().status
+        && incoming().normalizedIndex == existing().normalizedIndex
+        && incoming().indexNumber == existing().indexNumber
+        && incoming().facultyId == existing().facultyId
+        && incoming().departmentId == existing().departmentId
+        && incoming().fullName is string
+        && incoming().fullName.size() >= 2
+        && incoming().fullName.size() <= 120
+        && incoming().contactNumber is string
+        && incoming().contactNumber.size() >= 9
+        && incoming().contactNumber.size() <= 20
+        && incoming().contactNumber.matches('^(\\+94|0)7\\d{8}$')
+        && (!('photoURL' in incoming()) || (incoming().photoURL is string && incoming().photoURL.size() <= 2048));
+    }
+
+    // Users: strict PII isolation; students read own doc only and may update only contactNumber/photoURL/fullName
+    match /users/{uid} {
+      allow get: if isValidId(uid) && (
+        (request.auth != null && request.auth.uid == uid) || isStaffPlus()
+      );
+      allow list: if isStaffPlus();
+      allow create, delete: if false;
+      allow update: if isValidId(uid)
+        && isSignedIn()
+        && request.auth.uid == uid
+        && isValidUserSelfUpdate()
+        && incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'displayName', 'contactNumber', 'photoURL', 'updatedAt']);
+    }
+
+    // Server-only collections (never client accessible)
+    match /indexReservations/{idx} { allow read, write: if false; }
+    match /slotCounters/{slotId} { allow read, write: if false; }
+    match /orderCounters/{counterId} { allow read, write: if false; }
+    match /idempotencyKeys/{key} { allow read, write: if false; }
+    match /collectionTokens/{token} { allow read, write: if false; }
+    match /academicRequests/{reqId} {
+      allow get, list: if isManagerPlus() || (isSignedIn() && resource.data.uid == request.auth.uid);
+      allow write: if false;
+    }
+
+    // Public reference data (server-managed writes only)
+    match /faculties/{facultyId} {
+      allow get: if isValidId(facultyId);
+      allow list: if true;
+      allow write: if false;
+    }
+
+    match /departments/{departmentId} {
+      allow get: if isValidId(departmentId);
+      allow list: if true;
+      allow write: if false;
+    }
+
+    match /canteens/{canteenId} {
+      allow get: if isValidId(canteenId);
+      allow list: if true;
+      allow write: if false;
+    }
+
+    match /foodCategories/{categoryId} {
+      allow get: if isValidId(categoryId);
+      allow list: if true;
+      allow write: if false;
+    }
+
+    match /foods/{foodId} {
+      allow get: if isValidId(foodId) && (resource.data.isArchived == false || isManagerPlus());
+      allow list: if resource.data.isArchived == false || isManagerPlus();
+      allow write: if false;
+    }
+
+    match /menus/{menuId} {
+      allow get: if isValidId(menuId) && (resource.data.isPublished == true || isStaffPlus());
+      allow list: if resource.data.isPublished == true || isStaffPlus();
+      allow write: if false;
+
+      match /items/{itemId} {
+        allow get, list: if isStaffPlus()
+          || get(/databases/$(database)/documents/menus/$(menuId)).data.isPublished == true;
+        allow write: if false;
+      }
+    }
+
+    match /schedules/{scheduleId} {
+      allow get: if isValidId(scheduleId);
+      allow list: if true;
+      allow write: if false;
+    }
+
+    // Orders: all writes go through server transactions; students read own orders only; staff read all
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && (
+        isStaffPlus() || (isSignedIn() && resource.data.studentId == request.auth.uid)
+      );
+      allow list: if isStaffPlus() || (isSignedIn() && resource.data.studentId == request.auth.uid);
+      allow write: if false;
+
+      match /statusHistory/{historyId} {
+        allow get, list: if isStaffPlus()
+          || (isSignedIn() && get(/databases/$(database)/documents/orders/$(orderId)).data.studentId == request.auth.uid);
+        allow write: if false;
+      }
+    }
+
+    // Reviews: public visible reviews, or own reviews, or manager+
+    match /reviews/{reviewId} {
+      allow get: if isValidId(reviewId) && (
+        resource.data.isHidden == false || isManagerPlus() || (isSignedIn() && resource.data.studentId == request.auth.uid)
+      );
+      allow list: if resource.data.isHidden == false || isManagerPlus() || (isSignedIn() && resource.data.studentId == request.auth.uid);
+      allow write: if false;
+    }
+
+    // Notifications: strictly owner read + mark-read update on server or owner
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && isSignedIn() && resource.data.userId == request.auth.uid;
+      allow list: if isSignedIn() && resource.data.userId == request.auth.uid;
+      allow create, delete: if false;
+      allow update: if isValidId(notificationId)
+        && isSignedIn()
+        && resource.data.userId == request.auth.uid
+        && incoming().userId == existing().userId
+        && incoming().isRead is bool
+        && incoming().diff(existing()).affectedKeys().hasOnly(['isRead', 'readAt']);
+    }
+
+    // Operations & governance collections
+    match /preparationSnapshots/{snapshotId} {
+      allow get: if isValidId(snapshotId) && isManagerPlus();
+      allow list: if isManagerPlus();
+      allow write: if false;
+    }
+
+    match /wasteRecords/{wasteId} {
+      allow get: if isValidId(wasteId) && isManagerPlus();
+      allow list: if isManagerPlus();
+      allow write: if false;
+    }
+
+    match /dailyStats/{date} {
+      allow get: if isValidId(date) && isStaffPlus();
+      allow list: if isStaffPlus();
+      allow write: if false;
+    }
+
+    match /settings/{settingId} {
+      allow get: if settingId == 'public' || isSuperAdmin();
+      allow list: if isSuperAdmin();
+      allow write: if false;
+    }
+
+    match /auditLogs/{logId} {
+      allow get: if isValidId(logId) && isSuperAdmin();
+      allow list: if isSuperAdmin();
+      allow write: if false;
+    }
+
+    // Sanitized TV Queue Display projection (contains ONLY pickup codes, no PII)
+    match /displayBoards/{token} {
+      allow get: if isValidId(token);
+      allow list, write: if false;
+    }
+
+    // Connection health check doc
+    match /test/connection {
+      allow get: if true;
+      allow write: if false;
+    }
+  }
+}

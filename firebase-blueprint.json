@@ -1,0 +1,360 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "Student or staff user account with role, faculty/department assignment, and account status.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "fullName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "displayName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "role": { "type": "string", "enum": ["STUDENT", "STAFF", "MANAGER", "SUPER_ADMIN"] },
+        "indexNumber": { "type": "string", "maxLength": 32 },
+        "normalizedIndex": { "type": "string", "pattern": "^\\d{4}T\\d{5}$", "maxLength": 32 },
+        "facultyId": { "type": "string", "maxLength": 64 },
+        "departmentId": { "type": "string", "maxLength": 64 },
+        "contactNumber": { "type": "string", "pattern": "^(\\+94|0)7\\d{8}$", "maxLength": 20 },
+        "photoURL": { "type": "string", "maxLength": 2048 },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED", "SUSPENDED"] },
+        "statusReason": { "type": "string", "maxLength": 500 },
+        "suspendedUntil": { "type": "string", "format": "date-time" },
+        "orderingPausedUntil": { "type": "string", "format": "date-time" },
+        "isDisabled": { "type": "boolean" },
+        "noShowStrikes": { "type": "array" }
+      },
+      "required": ["uid", "fullName", "displayName", "email", "role", "status"]
+    },
+    "Faculty": {
+      "title": "Faculty",
+      "description": "University faculty configuration including index validation regex.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "name": { "type": "string", "maxLength": 120 },
+        "code": { "type": "string", "maxLength": 16 },
+        "indexPattern": { "type": "string", "maxLength": 128 },
+        "isActive": { "type": "boolean" }
+      },
+      "required": ["id", "name", "code", "indexPattern", "isActive"]
+    },
+    "Department": {
+      "title": "Department",
+      "description": "Academic department belonging to a faculty.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "facultyId": { "type": "string", "maxLength": 64 },
+        "name": { "type": "string", "maxLength": 120 },
+        "code": { "type": "string", "maxLength": 16 },
+        "isActive": { "type": "boolean" }
+      },
+      "required": ["id", "facultyId", "name", "code", "isActive"]
+    },
+    "Canteen": {
+      "title": "Canteen",
+      "description": "Canteen venue served by the platform.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "name": { "type": "string", "maxLength": 120 },
+        "isActive": { "type": "boolean" }
+      },
+      "required": ["id", "name", "isActive"]
+    },
+    "FoodCategory": {
+      "title": "FoodCategory",
+      "description": "Menu category such as Rice & Curry, Breakfast, Short Eats, or Beverages.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 64 },
+        "name": { "type": "string", "maxLength": 80 },
+        "sortOrder": { "type": "number" },
+        "isActive": { "type": "boolean" }
+      },
+      "required": ["id", "name", "sortOrder", "isActive"]
+    },
+    "Food": {
+      "title": "Food",
+      "description": "Canteen food item with portion variants, pricing in minor LKR cents, and aggregate rating.",
+      "type": "object",
+      "properties": {
+        "canteenId": { "type": "string", "maxLength": 64 },
+        "name": { "type": "string", "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "categoryId": { "type": "string", "maxLength": 64 },
+        "imageURL": { "type": "string", "maxLength": 2048 },
+        "dietaryType": { "type": "string", "enum": ["VEG", "NON_VEG", "VEGAN", "HALAL"] },
+        "averageRating": { "type": "number" },
+        "reviewCount": { "type": "number" },
+        "isAvailable": { "type": "boolean" },
+        "isArchived": { "type": "boolean" }
+      },
+      "required": ["canteenId", "name", "categoryId", "dietaryType", "isAvailable", "isArchived"]
+    },
+    "Menu": {
+      "title": "Menu",
+      "description": "Published or draft meal menu for a specific Colombo date and meal type.",
+      "type": "object",
+      "properties": {
+        "canteenId": { "type": "string", "maxLength": 64 },
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "meal": { "type": "string", "enum": ["BREAKFAST", "LUNCH", "DINNER"] },
+        "isPublished": { "type": "boolean" }
+      },
+      "required": ["canteenId", "date", "meal", "isPublished"]
+    },
+    "MenuItem": {
+      "title": "MenuItem",
+      "description": "Food availability and quantity cap on a specific daily meal menu.",
+      "type": "object",
+      "properties": {
+        "foodId": { "type": "string", "maxLength": 128 },
+        "maxQuantity": { "type": "number" },
+        "reservedQuantity": { "type": "number" },
+        "isAvailable": { "type": "boolean" }
+      },
+      "required": ["foodId", "reservedQuantity", "isAvailable"]
+    },
+    "Schedule": {
+      "title": "Schedule",
+      "description": "Recurring weekday or date-override ordering and collection schedule.",
+      "type": "object",
+      "properties": {
+        "canteenId": { "type": "string", "maxLength": 64 },
+        "meal": { "type": "string", "enum": ["BREAKFAST", "LUNCH", "DINNER"] },
+        "type": { "type": "string", "enum": ["DEFAULT", "OVERRIDE"] },
+        "opensAt": { "type": "string", "maxLength": 16 },
+        "closesAt": { "type": "string", "maxLength": 16 },
+        "collectionStart": { "type": "string", "maxLength": 16 },
+        "collectionEnd": { "type": "string", "maxLength": 16 },
+        "cancelDeadline": { "type": "string", "maxLength": 16 },
+        "slotMinutes": { "type": "number" },
+        "slotCapacity": { "type": "number" },
+        "isEnabled": { "type": "boolean" }
+      },
+      "required": ["canteenId", "meal", "type", "opensAt", "closesAt", "collectionStart", "collectionEnd", "cancelDeadline", "slotMinutes", "slotCapacity", "isEnabled"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Immutable-snapshot pre-order with slot, status, payment state, and pickup code.",
+      "type": "object",
+      "properties": {
+        "reference": { "type": "string", "maxLength": 32 },
+        "pickupCode": { "type": "string", "maxLength": 16 },
+        "canteenId": { "type": "string", "maxLength": 64 },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "meal": { "type": "string", "enum": ["BREAKFAST", "LUNCH", "DINNER"] },
+        "pickupSlotStart": { "type": "string", "maxLength": 16 },
+        "diningMethod": { "type": "string", "enum": ["DINE_IN", "TAKEAWAY"] },
+        "totalItems": { "type": "number" },
+        "totalMinor": { "type": "number" },
+        "currency": { "type": "string", "enum": ["LKR"] },
+        "status": { "type": "string", "enum": ["PLACED", "CONFIRMED", "PREPARING", "READY", "COLLECTED", "CANCELLED", "NO_SHOW"] },
+        "paymentMethod": { "type": "string", "enum": ["PAY_AT_COUNTER", "ONLINE"] },
+        "paymentStatus": { "type": "string", "enum": ["UNPAID", "PAID"] }
+      },
+      "required": ["reference", "pickupCode", "canteenId", "studentId", "date", "meal", "pickupSlotStart", "diningMethod", "totalItems", "totalMinor", "status", "paymentMethod", "paymentStatus"]
+    },
+    "Review": {
+      "title": "Review",
+      "description": "Student review for a collected order item.",
+      "type": "object",
+      "properties": {
+        "foodId": { "type": "string", "maxLength": 128 },
+        "orderId": { "type": "string", "maxLength": 128 },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "authorDisplayName": { "type": "string", "maxLength": 80 },
+        "rating": { "type": "number" },
+        "comment": { "type": "string", "maxLength": 1000 },
+        "isHidden": { "type": "boolean" }
+      },
+      "required": ["foodId", "orderId", "studentId", "authorDisplayName", "rating", "isHidden"]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "In-app notification addressed to a specific user.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "maxLength": 128 },
+        "title": { "type": "string", "maxLength": 160 },
+        "body": { "type": "string", "maxLength": 600 },
+        "type": { "type": "string", "maxLength": 64 },
+        "isRead": { "type": "boolean" }
+      },
+      "required": ["userId", "title", "body", "type", "isRead"]
+    },
+    "PreparationSnapshot": {
+      "title": "PreparationSnapshot",
+      "description": "Cutoff snapshot of committed preparation demand.",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "meal": { "type": "string", "enum": ["BREAKFAST", "LUNCH", "DINNER"] }
+      },
+      "required": ["date", "meal"]
+    },
+    "WasteRecord": {
+      "title": "WasteRecord",
+      "description": "End-of-meal prepared, collected, leftover, and discarded food quantities.",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "meal": { "type": "string", "enum": ["BREAKFAST", "LUNCH", "DINNER"] },
+        "foodId": { "type": "string", "maxLength": 128 },
+        "unit": { "type": "string", "enum": ["g", "ml", "piece", "serving"] },
+        "preparedQty": { "type": "number" },
+        "collectedQty": { "type": "number" },
+        "leftoverQty": { "type": "number" },
+        "discardedQty": { "type": "number" }
+      },
+      "required": ["date", "meal", "foodId", "unit", "preparedQty", "collectedQty", "leftoverQty", "discardedQty"]
+    },
+    "DailyStat": {
+      "title": "DailyStat",
+      "description": "Server-maintained daily summary aggregate.",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" }
+      },
+      "required": ["date"]
+    },
+    "GlobalSettings": {
+      "title": "GlobalSettings",
+      "description": "Global platform configuration.",
+      "type": "object",
+      "properties": {
+        "approvalMode": { "type": "string", "enum": ["AUTO", "MANUAL"] },
+        "acceptanceMode": { "type": "string", "enum": ["AUTO", "MANUAL"] },
+        "closingSoonMinutes": { "type": "number" },
+        "maxQtyPerItem": { "type": "number" }
+      },
+      "required": ["approvalMode", "acceptanceMode", "closingSoonMinutes", "maxQtyPerItem"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable admin-side audit trail.",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string", "maxLength": 128 },
+        "action": { "type": "string", "maxLength": 120 },
+        "targetType": { "type": "string", "maxLength": 64 },
+        "targetId": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["actorUid", "action", "targetType", "targetId"]
+    },
+    "DisplayBoard": {
+      "title": "DisplayBoard",
+      "description": "Sanitized live pickup code projection for canteen monitors containing zero PII.",
+      "type": "object",
+      "properties": {
+        "token": { "type": "string", "maxLength": 128 },
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "meal": { "type": "string", "enum": ["BREAKFAST", "LUNCH", "DINNER"] }
+      },
+      "required": ["token", "date", "meal"]
+    },
+    "AcademicRequest": {
+      "title": "AcademicRequest",
+      "description": "Student request to update department or index number.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 },
+        "requestedDepartmentId": { "type": "string", "maxLength": 64 },
+        "requestedIndexNumber": { "type": "string", "maxLength": 32 },
+        "status": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED"] }
+      },
+      "required": ["uid", "status"]
+    },
+    "OrderStatusHistory": {
+      "title": "OrderStatusHistory",
+      "description": "Append-only order transition log entry.",
+      "type": "object",
+      "properties": {
+        "to": { "type": "string", "enum": ["PLACED", "CONFIRMED", "PREPARING", "READY", "COLLECTED", "CANCELLED", "NO_SHOW"] },
+        "byUid": { "type": "string", "maxLength": 128 },
+        "at": { "type": "string", "format": "date-time" }
+      },
+      "required": ["to", "byUid", "at"]
+    },
+    "SlotCounter": {
+      "title": "SlotCounter",
+      "description": "Server-only transactional pickup slot reservation counter.",
+      "type": "object",
+      "properties": {
+        "date": { "type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "meal": { "type": "string", "enum": ["BREAKFAST", "LUNCH", "DINNER"] },
+        "slotStart": { "type": "string", "maxLength": 16 },
+        "booked": { "type": "number" }
+      },
+      "required": ["date", "meal", "slotStart", "booked"]
+    },
+    "OrderCounter": {
+      "title": "OrderCounter",
+      "description": "Server-only sequential pickup code counter per meal menu.",
+      "type": "object",
+      "properties": {
+        "seq": { "type": "number" }
+      },
+      "required": ["seq"]
+    },
+    "IdempotencyKey": {
+      "title": "IdempotencyKey",
+      "description": "Server-only checkout deduplication key.",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string", "maxLength": 128 },
+        "studentId": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["orderId", "studentId"]
+    },
+    "CollectionToken": {
+      "title": "CollectionToken",
+      "description": "Server-only single-use QR collection token record.",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string", "maxLength": 128 },
+        "studentId": { "type": "string", "maxLength": 128 },
+        "used": { "type": "boolean" }
+      },
+      "required": ["orderId", "studentId", "used"]
+    },
+    "IndexReservation": {
+      "title": "IndexReservation",
+      "description": "Server-only uniqueness lock mapping normalized student index to UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128 }
+      },
+      "required": ["uid"]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": { "schema": { "$ref": "#/entities/User" }, "description": "Student and staff profile documents." },
+    "/indexReservations/{idx}": { "schema": { "$ref": "#/entities/IndexReservation" }, "description": "Server-only student index uniqueness locks." },
+    "/academicRequests/{reqId}": { "schema": { "$ref": "#/entities/AcademicRequest" }, "description": "Student academic detail change requests." },
+    "/faculties/{facultyId}": { "schema": { "$ref": "#/entities/Faculty" }, "description": "Faculty configurations." },
+    "/departments/{departmentId}": { "schema": { "$ref": "#/entities/Department" }, "description": "Academic departments." },
+    "/canteens/{canteenId}": { "schema": { "$ref": "#/entities/Canteen" }, "description": "Canteen metadata." },
+    "/foodCategories/{categoryId}": { "schema": { "$ref": "#/entities/FoodCategory" }, "description": "Food categories." },
+    "/foods/{foodId}": { "schema": { "$ref": "#/entities/Food" }, "description": "Canteen foods and portion variants." },
+    "/menus/{menuId}": { "schema": { "$ref": "#/entities/Menu" }, "description": "Daily meal menus keyed by YYYY-MM-DD_MEAL." },
+    "/menus/{menuId}/items/{itemId}": { "schema": { "$ref": "#/entities/MenuItem" }, "description": "Published menu items with stock caps." },
+    "/schedules/{scheduleId}": { "schema": { "$ref": "#/entities/Schedule" }, "description": "Meal schedules and overrides." },
+    "/slotCounters/{slotId}": { "schema": { "$ref": "#/entities/SlotCounter" }, "description": "Server-only pickup slot capacity counters." },
+    "/orderCounters/{counterId}": { "schema": { "$ref": "#/entities/OrderCounter" }, "description": "Server-only daily meal pickup sequence counters." },
+    "/idempotencyKeys/{key}": { "schema": { "$ref": "#/entities/IdempotencyKey" }, "description": "Server-only checkout idempotency tokens." },
+    "/collectionTokens/{token}": { "schema": { "$ref": "#/entities/CollectionToken" }, "description": "Server-only single-use QR collection tokens." },
+    "/orders/{orderId}": { "schema": { "$ref": "#/entities/Order" }, "description": "Student pre-orders." },
+    "/orders/{orderId}/statusHistory/{historyId}": { "schema": { "$ref": "#/entities/OrderStatusHistory" }, "description": "Append-only order state transitions." },
+    "/reviews/{reviewId}": { "schema": { "$ref": "#/entities/Review" }, "description": "Order-verified food reviews." },
+    "/notifications/{notificationId}": { "schema": { "$ref": "#/entities/Notification" }, "description": "User notifications." },
+    "/preparationSnapshots/{snapshotId}": { "schema": { "$ref": "#/entities/PreparationSnapshot" }, "description": "Cutoff preparation demand snapshots." },
+    "/wasteRecords/{wasteId}": { "schema": { "$ref": "#/entities/WasteRecord" }, "description": "End-of-meal waste records." },
+    "/dailyStats/{date}": { "schema": { "$ref": "#/entities/DailyStat" }, "description": "Daily order and waste aggregates." },
+    "/settings/{settingId}": { "schema": { "$ref": "#/entities/GlobalSettings" }, "description": "Global platform configuration." },
+    "/auditLogs/{logId}": { "schema": { "$ref": "#/entities/AuditLog" }, "description": "Admin write audit log." },
+    "/displayBoards/{token}": { "schema": { "$ref": "#/entities/DisplayBoard" }, "description": "Public TV queue display projection." }
+  }
+}
